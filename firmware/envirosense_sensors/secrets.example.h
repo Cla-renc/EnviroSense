@@ -24,3 +24,6 @@
 // NOTE: http://localhost:3001 is NOT reachable from the ESP32 over the internet.
 #define HTTPS_API_URL "https://YOUR_BACKEND_DOMAIN/api/readings"
 #define HTTPS_API_KEY ""
+
+// Optional shared device token matching backend ESP32_INGEST_TOKEN (leave empty if unused)
+#define ESP32_DEVICE_TOKEN ""

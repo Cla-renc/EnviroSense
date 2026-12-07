@@ -4,6 +4,7 @@ import { checkDatabaseHealth } from '../db/supabaseClient.js';
 import type { MqttRuntimeState } from '../mqtt/mqttSubscriber.js';
 import type { TelemetryRepository } from '../repositories/telemetryRepository.js';
 import {
+  classifyTelemetryOrigin,
   incomingReadingSchema,
   type CommunicationProtocol,
   type TimeRange,
@@ -78,6 +79,31 @@ export function createApiRouter({
       return;
     }
 
+    const origin = classifyTelemetryOrigin(validation.data);
+
+    // If ESP32_INGEST_TOKEN is configured, genuine device claims must authenticate
+    if (origin === 'esp32' && env.ESP32_INGEST_TOKEN) {
+      const authHeader = req.headers.authorization;
+      const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const headerToken = typeof req.headers['x-device-token'] === 'string' ? req.headers['x-device-token'].trim() : '';
+      const providedToken = bearerToken || headerToken || validation.data.device_token || '';
+
+      if (providedToken !== env.ESP32_INGEST_TOKEN) {
+        await repository.recordFailure(
+          validation.data.device_id,
+          'HTTPS',
+          validation.data.sample_id,
+          'Unauthorized device token for esp32 telemetry origin',
+          401
+        );
+        res.status(401).json({
+          error: 'Unauthorized',
+          message: 'Valid device authentication token is required for physical ESP32 telemetry.',
+        });
+        return;
+      }
+    }
+
     try {
       const result = await repository.saveReading(validation.data, 'HTTPS');
 
@@ -93,6 +119,7 @@ export function createApiRouter({
       res.status(201).json({
         message: 'Reading stored successfully',
         protocol: 'HTTPS',
+        telemetryOrigin: origin,
         reading: result.reading,
       });
     } catch (err) {
@@ -273,7 +300,7 @@ export function createApiRouter({
         deviceId,
         deviceName: row?.device_name ?? 'Indoor Environmental Node (ESP32)',
         firmwareVersion: row?.firmware_version ?? 'v1.0.0-esp32',
-        status: row?.status ?? 'Offline',
+        status: row?.status ?? 'Waiting for device data',
         lastTransmissionAt: row?.last_successful_transmission ?? '',
         lastProtocol: row?.last_protocol ?? 'HTTPS',
         wifi: {

@@ -1,6 +1,6 @@
 export type CommunicationProtocol = 'MQTT' | 'HTTPS';
 
-export type ConnectionState = 'Online' | 'Offline';
+export type ConnectionState = 'Online' | 'Offline' | 'Waiting for device data';
 
 export type ServiceHealth = 'Connected' | 'Disconnected' | 'Degraded';
 

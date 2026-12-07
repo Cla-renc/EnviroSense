@@ -20,6 +20,7 @@ const payload = {
   humidity: Number((52 + Math.random() * 6).toFixed(1)),
   light_intensity_lux: Math.round(320 + Math.random() * 140),
   timestamp: new Date().toISOString(),
+  origin: 'test' as const,
 };
 
 async function run() {

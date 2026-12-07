@@ -27,6 +27,7 @@ const payload = {
   humidity: Number((50 + Math.random() * 7).toFixed(1)),
   light_intensity_lux: Math.round(280 + Math.random() * 180),
   timestamp: new Date().toISOString(),
+  origin: 'test' as const,
 };
 
 function publishOnce(client: mqtt.MqttClient, body: string): Promise<void> {

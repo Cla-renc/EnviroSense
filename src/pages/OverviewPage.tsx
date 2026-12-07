@@ -18,7 +18,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { EmptyState } from '../components/common/StateFeedback';
 import { MetricCard } from '../components/overview/MetricCard';
 import type {
   DeviceStatus,
@@ -46,15 +45,7 @@ export function OverviewPage({
 }: OverviewPageProps) {
   const { latest, previous } = telemetry;
   const isOnline = deviceStatus.status === 'Online';
-
-  if (!latest) {
-    return (
-      <EmptyState
-        title="No cloud readings recorded yet"
-        description={`Waiting for telemetry from ${deviceStatus.deviceId}. Once the ESP32 or a test script sends a reading via MQTT or HTTPS, measurements will appear here.`}
-      />
-    );
-  }
+  const hasPhysicalData = latest !== null;
 
   const chartData = recentPoints.slice(-24).map((p) => ({
     time: formatChartTime(p.timestamp, '24h'),
@@ -65,14 +56,27 @@ export function OverviewPage({
 
   return (
     <div className="space-y-6">
+      {!hasPhysicalData && (
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-xs text-slate-700 shadow-xs">
+          <p className="font-semibold text-slate-900">
+            No verified physical ESP32 sensor readings have been received yet.
+          </p>
+          <p className="mt-1 text-slate-500">
+            Live mode excludes software-generated test records (<code className="font-mono">TEST_*</code>).
+            Connect and power on <code className="font-mono">{deviceStatus.deviceId}</code> to stream
+            genuine DHT22 and BH1750 measurements, or switch to <strong>Demo Data</strong> in Settings.
+          </p>
+        </div>
+      )}
+
       {/* Top 4 KPI Cards: Temperature, Humidity, Light Intensity, Device Status */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* A. Temperature Card */}
         <MetricCard
           title="Temperature"
-          value={latest.temperature.toFixed(1)}
+          value={latest ? latest.temperature.toFixed(1) : '--'}
           unit="°C"
-          currentNumeric={latest.temperature}
+          currentNumeric={latest?.temperature ?? 0}
           previousValue={previous?.temperature ?? null}
           icon={<Thermometer className="h-5 w-5" />}
           accentBgClass="bg-blue-50"
@@ -84,9 +88,9 @@ export function OverviewPage({
         {/* B. Humidity Card */}
         <MetricCard
           title="Relative Humidity"
-          value={latest.humidity.toFixed(1)}
+          value={latest ? latest.humidity.toFixed(1) : '--'}
           unit="%"
-          currentNumeric={latest.humidity}
+          currentNumeric={latest?.humidity ?? 0}
           previousValue={previous?.humidity ?? null}
           icon={<Droplets className="h-5 w-5" />}
           accentBgClass="bg-cyan-50"
@@ -98,9 +102,9 @@ export function OverviewPage({
         {/* C. Light Intensity Card */}
         <MetricCard
           title="Light Intensity"
-          value={Math.round(latest.lightIntensity).toString()}
+          value={latest ? Math.round(latest.lightIntensity).toString() : '--'}
           unit="lux"
-          currentNumeric={latest.lightIntensity}
+          currentNumeric={latest?.lightIntensity ?? 0}
           previousValue={previous ? Math.round(previous.lightIntensity) : null}
           icon={<Sun className="h-5 w-5" />}
           accentBgClass="bg-amber-50"
@@ -122,7 +126,7 @@ export function OverviewPage({
                     isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
                   }`}
                 />
-                <span className="text-2xl font-bold tracking-tight">
+                <span className="text-xl font-bold tracking-tight">
                   {deviceStatus.status}
                 </span>
               </div>
@@ -139,12 +143,16 @@ export function OverviewPage({
 
           <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-xs">
             <span className="text-slate-400">
-              Updated {formatRelativeTime(deviceStatus.lastTransmissionAt)}
+              {deviceStatus.lastTransmissionAt
+                ? `Updated ${formatRelativeTime(deviceStatus.lastTransmissionAt)}`
+                : 'No physical telemetry yet'}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-blue-600/25 px-2 py-0.5 font-mono font-semibold text-blue-300 ring-1 ring-blue-500/30">
-              <Radio className="h-3 w-3" />
-              {latest.protocol}
-            </span>
+            {latest && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-blue-600/25 px-2 py-0.5 font-mono font-semibold text-blue-300 ring-1 ring-blue-500/30">
+                <Radio className="h-3 w-3" />
+                {latest.protocol}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -280,7 +288,7 @@ export function OverviewPage({
               <div className="flex items-center justify-between">
                 <dt className="text-slate-500">Last Cloud Sync</dt>
                 <dd className="font-mono font-medium text-slate-800">
-                  {formatDateTime(latest.timestamp)}
+                  {latest ? formatDateTime(latest.timestamp) : 'No physical sync yet'}
                 </dd>
               </div>
               <div className="flex items-center justify-between">

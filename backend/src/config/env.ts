@@ -8,6 +8,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().default('http://localhost:5173,http://127.0.0.1:5173'),
   DEVICE_OFFLINE_THRESHOLD_SEC: z.coerce.number().int().min(10).default(120),
+  ESP32_INGEST_TOKEN: z.string().optional().default(''),
 
   SUPABASE_URL: z.string().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),

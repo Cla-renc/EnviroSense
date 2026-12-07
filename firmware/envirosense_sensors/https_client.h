@@ -32,7 +32,7 @@ class HttpsClient {
   static constexpr unsigned long MAX_BACKOFF_MS = 60000;
   static constexpr uint16_t CONNECT_TIMEOUT_MS = 5000;
   static constexpr uint16_t REQUEST_TIMEOUT_MS = 5000;
-  static constexpr size_t MAX_PAYLOAD_BYTES = 320;
+  static constexpr size_t MAX_PAYLOAD_BYTES = 384;
 
   HttpsClient();
 

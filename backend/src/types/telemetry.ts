@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 export type CommunicationProtocol = 'MQTT' | 'HTTPS';
+export type TelemetryOrigin = 'esp32' | 'test';
 export type ServiceHealth = 'Connected' | 'Disconnected' | 'Degraded';
-export type ConnectionState = 'Online' | 'Offline';
+export type ConnectionState = 'Online' | 'Offline' | 'Waiting for device data';
 export type TimeRange = '1h' | '24h' | '7d' | '30d';
 
 /**
@@ -42,7 +43,23 @@ export const incomingReadingSchema = z.object({
     .string({ required_error: 'timestamp is required' })
     .datetime({ offset: true, message: 'timestamp must be a valid ISO 8601 datetime' })
     .optional(),
+  origin: z.enum(['esp32', 'test']).optional(),
+  device_token: z.string().max(256).optional(),
 });
+
+export function isTestSampleId(sampleId: string): boolean {
+  return sampleId.trim().toUpperCase().startsWith('TEST_');
+}
+
+export function classifyTelemetryOrigin(payload: {
+  sample_id: string;
+  origin?: TelemetryOrigin;
+}): TelemetryOrigin {
+  if (isTestSampleId(payload.sample_id) || payload.origin === 'test') {
+    return 'test';
+  }
+  return 'esp32';
+}
 
 export type IncomingReadingPayload = z.infer<typeof incomingReadingSchema>;
 
@@ -54,6 +71,7 @@ export interface StoredReadingRow {
   humidity: number;
   light_intensity_lux: number;
   protocol: CommunicationProtocol;
+  telemetry_origin?: TelemetryOrigin;
   recorded_at: string;
   created_at: string;
 }

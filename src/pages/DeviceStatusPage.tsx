@@ -74,13 +74,17 @@ export function DeviceStatusPage({ deviceStatus }: DeviceStatusPageProps) {
 
           <div className="text-left sm:text-right">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">
-              Last Data Transmission
+              Last Genuine ESP32 Transmission
             </div>
             <div className="mt-1 font-mono text-sm font-semibold text-white">
-              {formatDateTime(deviceStatus.lastTransmissionAt)}
+              {deviceStatus.lastTransmissionAt
+                ? formatDateTime(deviceStatus.lastTransmissionAt)
+                : 'No physical readings yet'}
             </div>
             <div className="text-xs text-slate-400">
-              {formatRelativeTime(deviceStatus.lastTransmissionAt)} via {deviceStatus.lastProtocol}
+              {deviceStatus.lastTransmissionAt
+                ? `${formatRelativeTime(deviceStatus.lastTransmissionAt)} via ${deviceStatus.lastProtocol}`
+                : 'Test records are excluded from device status'}
             </div>
           </div>
         </div>

@@ -39,7 +39,7 @@ class MqttPublisher {
   static constexpr unsigned long PUBLISH_RATE_LIMIT_MS = 1000;   // Min 1s between queued publishes
   static constexpr unsigned long PUBACK_TIMEOUT_MS = 10000;      // Wait up to 10s for broker PUBACK
   static constexpr unsigned long RECONNECT_BACKOFF_MS = 5000;    // 5s reconnect backoff
-  static constexpr size_t MAX_PAYLOAD_BYTES = 320;
+  static constexpr size_t MAX_PAYLOAD_BYTES = 384;
 
   MqttPublisher();
   ~MqttPublisher();

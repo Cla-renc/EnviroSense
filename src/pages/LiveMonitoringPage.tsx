@@ -37,10 +37,12 @@ export function LiveMonitoringPage({ telemetry, refreshIntervalSec }: LiveMonito
 
   if (!latest) {
     return (
-      <EmptyState
-        title="No live readings available"
-        description="The database currently has no stored readings for this device. Live polling will update automatically as soon as data arrives."
-      />
+      <div className="space-y-4">
+        <EmptyState
+          title="No verified physical readings available"
+          description="Live mode excludes software test records (TEST_*). Values will appear automatically once the physical ESP32 transmits DHT22 and BH1750 readings (-- °C / -- % / -- lux)."
+        />
+      </div>
     );
   }
 

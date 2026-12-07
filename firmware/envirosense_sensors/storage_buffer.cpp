@@ -1,4 +1,5 @@
 #include "storage_buffer.h"
+#include "secrets.h"
 
 #include <LittleFS.h>
 #include <math.h>
@@ -642,23 +643,47 @@ bool StorageBuffer::serializeForTransmission(const EnvironmentalRecord& record,
   char resolvedIso[32] = {0};
   const bool hasTimestamp = resolveTimestampForTransmission(record, currentUptimeMs, resolvedIso, sizeof(resolvedIso));
 
+  const bool hasToken = (strlen(ESP32_DEVICE_TOKEN) > 0);
   int written;
-  if (hasTimestamp) {
+  if (hasTimestamp && hasToken) {
     written = snprintf(
         outBuf,
         outBufSize,
-        "{\"sample_id\":\"%s\",\"device_id\":\"%s\",\"temperature\":%.2f,\"humidity\":%.2f,\"light_intensity_lux\":%.2f,\"timestamp\":\"%s\"}",
+        "{\"sample_id\":\"%s\",\"device_id\":\"%s\",\"temperature\":%.2f,\"humidity\":%.2f,\"light_intensity_lux\":%.2f,\"timestamp\":\"%s\",\"origin\":\"esp32\",\"device_token\":\"%s\"}",
+        record.sampleId,
+        record.deviceId,
+        record.temperatureC,
+        record.humidityPct,
+        record.lightIntensityLux,
+        resolvedIso,
+        ESP32_DEVICE_TOKEN);
+  } else if (hasTimestamp) {
+    written = snprintf(
+        outBuf,
+        outBufSize,
+        "{\"sample_id\":\"%s\",\"device_id\":\"%s\",\"temperature\":%.2f,\"humidity\":%.2f,\"light_intensity_lux\":%.2f,\"timestamp\":\"%s\",\"origin\":\"esp32\"}",
         record.sampleId,
         record.deviceId,
         record.temperatureC,
         record.humidityPct,
         record.lightIntensityLux,
         resolvedIso);
+  } else if (hasToken) {
+    written = snprintf(
+        outBuf,
+        outBufSize,
+        "{\"sample_id\":\"%s\",\"device_id\":\"%s\",\"temperature\":%.2f,\"humidity\":%.2f,\"light_intensity_lux\":%.2f,\"origin\":\"esp32\",\"device_token\":\"%s\"}",
+        record.sampleId,
+        record.deviceId,
+        record.temperatureC,
+        record.humidityPct,
+        record.lightIntensityLux,
+        ESP32_DEVICE_TOKEN);
   } else {
     written = snprintf(
         outBuf,
         outBufSize,
-        "{\"sample_id\":\"%s\",\"device_id\":\"%s\",\"temperature\":%.2f,\"humidity\":%.2f,\"light_intensity_lux\":%.2f}",
+        "{\"sample_id\":\"%s\",\"device_id\":\"%s\",\"temperature\":%.2f,\"humidity\":%.2f,\"light_intensity_lux\":%.2f,\"origin\":\"esp32\"}",
         record.sampleId,
         record.deviceId,
         record.temperatureC,

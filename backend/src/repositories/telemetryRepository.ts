@@ -1,13 +1,14 @@
 import { env } from '../config/env.js';
 import { getSupabaseClient } from '../db/supabaseClient.js';
-import type {
-  CommunicationProtocol,
-  DashboardSensorReading,
-  IncomingReadingPayload,
-  ServiceHealth,
-  StoredDeviceStatusRow,
-  StoredReadingRow,
-  TimeRange,
+import {
+  classifyTelemetryOrigin,
+  type CommunicationProtocol,
+  type DashboardSensorReading,
+  type IncomingReadingPayload,
+  type ServiceHealth,
+  type StoredDeviceStatusRow,
+  type StoredReadingRow,
+  type TimeRange,
 } from '../types/telemetry.js';
 
 export interface SaveReadingResult {
@@ -97,6 +98,7 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
   ): Promise<SaveReadingResult> {
     const supabase = getSupabaseClient();
     const recordedAt = payload.timestamp ?? new Date().toISOString();
+    const origin = classifyTelemetryOrigin(payload);
 
     const { data, error } = await supabase
       .from('environmental_readings')
@@ -107,6 +109,7 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
         humidity: payload.humidity,
         light_intensity_lux: payload.light_intensity_lux,
         protocol,
+        telemetry_origin: origin,
         recorded_at: recordedAt,
       })
       .select()
@@ -120,15 +123,24 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
           protocol,
           'DUPLICATE',
           payload.sample_id,
-          'Duplicate sample_id rejected'
+          origin === 'test' ? 'Duplicate test sample_id rejected' : 'Duplicate sample_id rejected'
         );
         return { status: 'duplicate' };
       }
       throw new Error(`Database insert failed: ${error.message}`);
     }
 
-    await this.upsertDeviceSuccess(payload.device_id, protocol, recordedAt);
-    await this.insertAuditLog(payload.device_id, protocol, 'SUCCESS', payload.sample_id);
+    // Only genuine physical ESP32 telemetry updates device online status & last-seen timestamp.
+    if (origin === 'esp32') {
+      await this.upsertDeviceSuccess(payload.device_id, protocol, recordedAt);
+    }
+    await this.insertAuditLog(
+      payload.device_id,
+      protocol,
+      'SUCCESS',
+      payload.sample_id,
+      origin === 'test' ? 'Test telemetry stored (excluded from live device status)' : undefined
+    );
 
     return {
       status: 'inserted',
@@ -237,6 +249,8 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
       .from('environmental_readings')
       .select('*')
       .eq('device_id', deviceId)
+      .eq('telemetry_origin', 'esp32')
+      .not('sample_id', 'ilike', 'TEST\\_%')
       .order('recorded_at', { ascending: false })
       .limit(2)
       .returns<StoredReadingRow[]>();
@@ -266,6 +280,8 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
       .from('environmental_readings')
       .select('*', { count: 'exact' })
       .eq('device_id', options.deviceId)
+      .eq('telemetry_origin', 'esp32')
+      .not('sample_id', 'ilike', 'TEST\\_%')
       .order('recorded_at', { ascending: false });
 
     if (options.start) {
@@ -304,6 +320,8 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
       .from('environmental_readings')
       .select('*')
       .eq('device_id', deviceId)
+      .eq('telemetry_origin', 'esp32')
+      .not('sample_id', 'ilike', 'TEST\\_%')
       .gte('recorded_at', windowStart)
       .order('recorded_at', { ascending: true })
       .limit(1000)
@@ -361,10 +379,15 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
 
     if (!data) return null;
 
-    // Dynamically evaluate Online/Offline from last_successful_transmission
-    const lastTxMs = data.last_successful_transmission
-      ? new Date(data.last_successful_transmission).getTime()
-      : 0;
+    // Evaluate Online / Offline / Waiting for device data strictly from genuine ESP32 last-seen
+    if (!data.last_successful_transmission) {
+      return {
+        ...data,
+        status: 'Waiting for device data',
+      };
+    }
+
+    const lastTxMs = new Date(data.last_successful_transmission).getTime();
     const isFresh =
       lastTxMs > 0 && Date.now() - lastTxMs <= env.DEVICE_OFFLINE_THRESHOLD_SEC * 1000;
 
