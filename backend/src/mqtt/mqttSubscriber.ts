@@ -124,23 +124,23 @@ export class MqttSubscriberService {
       return;
     }
 
-    const origin = classifyTelemetryOrigin(validation.data);
-    if (origin === 'esp32' && env.ESP32_INGEST_TOKEN) {
-      if ((validation.data.device_token ?? '') !== env.ESP32_INGEST_TOKEN) {
-        const msg = 'Unauthorized device token for esp32 MQTT telemetry';
-        console.warn(`[MQTT] ${msg} (sample_id=${validation.data.sample_id})`);
-        await this.repository.recordFailure(
-          validation.data.device_id,
-          'MQTT',
-          validation.data.sample_id,
-          msg
-        );
-        return;
-      }
+    const { origin, authError } = classifyTelemetryOrigin(
+      validation.data,
+      env.ESP32_INGEST_TOKEN
+    );
+    if (authError) {
+      console.warn(`[MQTT] ${authError} (sample_id=${validation.data.sample_id})`);
+      await this.repository.recordFailure(
+        validation.data.device_id,
+        'MQTT',
+        validation.data.sample_id,
+        authError
+      );
+      return;
     }
 
     try {
-      const result = await this.repository.saveReading(validation.data, 'MQTT');
+      const result = await this.repository.saveReading(validation.data, 'MQTT', { origin });
       this.state.lastMessageAt = new Date().toISOString();
 
       if (result.status === 'duplicate') {

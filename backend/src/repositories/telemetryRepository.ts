@@ -8,6 +8,7 @@ import {
   type ServiceHealth,
   type StoredDeviceStatusRow,
   type StoredReadingRow,
+  type TelemetryOrigin,
   type TimeRange,
 } from '../types/telemetry.js';
 
@@ -45,10 +46,15 @@ export interface AnalyticsResult {
   };
 }
 
+export interface SaveReadingOptions {
+  origin?: TelemetryOrigin;
+}
+
 export interface TelemetryRepository {
   saveReading(
     payload: IncomingReadingPayload,
-    protocol: CommunicationProtocol
+    protocol: CommunicationProtocol,
+    options?: SaveReadingOptions
   ): Promise<SaveReadingResult>;
   recordFailure(
     deviceId: string | undefined,
@@ -94,11 +100,13 @@ function getRangeWindowStart(range: TimeRange): string {
 export class SupabaseTelemetryRepository implements TelemetryRepository {
   async saveReading(
     payload: IncomingReadingPayload,
-    protocol: CommunicationProtocol
+    protocol: CommunicationProtocol,
+    options?: SaveReadingOptions
   ): Promise<SaveReadingResult> {
     const supabase = getSupabaseClient();
     const recordedAt = payload.timestamp ?? new Date().toISOString();
-    const origin = classifyTelemetryOrigin(payload);
+    const origin: TelemetryOrigin =
+      options?.origin ?? classifyTelemetryOrigin(payload, env.ESP32_INGEST_TOKEN).origin;
 
     const { data, error } = await supabase
       .from('environmental_readings')
@@ -139,7 +147,11 @@ export class SupabaseTelemetryRepository implements TelemetryRepository {
       protocol,
       'SUCCESS',
       payload.sample_id,
-      origin === 'test' ? 'Test telemetry stored (excluded from live device status)' : undefined
+      origin === 'test'
+        ? 'Test telemetry stored (excluded from live device status)'
+        : origin === 'unverified'
+          ? 'Unverified telemetry stored (excluded from live device status)'
+          : undefined
     );
 
     return {

@@ -79,33 +79,34 @@ export function createApiRouter({
       return;
     }
 
-    const origin = classifyTelemetryOrigin(validation.data);
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const headerToken = typeof req.headers['x-device-token'] === 'string' ? req.headers['x-device-token'].trim() : '';
+    const providedToken = bearerToken || headerToken || validation.data.device_token || '';
 
-    // If ESP32_INGEST_TOKEN is configured, genuine device claims must authenticate
-    if (origin === 'esp32' && env.ESP32_INGEST_TOKEN) {
-      const authHeader = req.headers.authorization;
-      const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      const headerToken = typeof req.headers['x-device-token'] === 'string' ? req.headers['x-device-token'].trim() : '';
-      const providedToken = bearerToken || headerToken || validation.data.device_token || '';
+    const { origin, authError } = classifyTelemetryOrigin(
+      validation.data,
+      env.ESP32_INGEST_TOKEN,
+      providedToken
+    );
 
-      if (providedToken !== env.ESP32_INGEST_TOKEN) {
-        await repository.recordFailure(
-          validation.data.device_id,
-          'HTTPS',
-          validation.data.sample_id,
-          'Unauthorized device token for esp32 telemetry origin',
-          401
-        );
-        res.status(401).json({
-          error: 'Unauthorized',
-          message: 'Valid device authentication token is required for physical ESP32 telemetry.',
-        });
-        return;
-      }
+    if (authError) {
+      await repository.recordFailure(
+        validation.data.device_id,
+        'HTTPS',
+        validation.data.sample_id,
+        authError,
+        401
+      );
+      res.status(401).json({
+        error: 'Unauthorized',
+        message: authError,
+      });
+      return;
     }
 
     try {
-      const result = await repository.saveReading(validation.data, 'HTTPS');
+      const result = await repository.saveReading(validation.data, 'HTTPS', { origin });
 
       if (result.status === 'duplicate') {
         res.status(409).json({

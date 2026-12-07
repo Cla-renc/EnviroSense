@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export type CommunicationProtocol = 'MQTT' | 'HTTPS';
-export type TelemetryOrigin = 'esp32' | 'test';
+export type TelemetryOrigin = 'esp32' | 'test' | 'unverified';
 export type ServiceHealth = 'Connected' | 'Disconnected' | 'Degraded';
 export type ConnectionState = 'Online' | 'Offline' | 'Waiting for device data';
 export type TimeRange = '1h' | '24h' | '7d' | '30d';
@@ -51,14 +51,36 @@ export function isTestSampleId(sampleId: string): boolean {
   return sampleId.trim().toUpperCase().startsWith('TEST_');
 }
 
-export function classifyTelemetryOrigin(payload: {
-  sample_id: string;
-  origin?: TelemetryOrigin;
-}): TelemetryOrigin {
+export function classifyTelemetryOrigin(
+  payload: {
+    sample_id: string;
+    origin?: 'esp32' | 'test';
+    device_token?: string;
+  },
+  configuredToken = '',
+  providedToken = ''
+): { origin: TelemetryOrigin; authError?: string } {
   if (isTestSampleId(payload.sample_id) || payload.origin === 'test') {
-    return 'test';
+    return { origin: 'test' };
   }
-  return 'esp32';
+
+  const tokenToCheck = providedToken || payload.device_token || '';
+  const hasValidToken = Boolean(configuredToken) && tokenToCheck === configuredToken;
+
+  if (payload.origin === 'esp32') {
+    if (!hasValidToken) {
+      return {
+        origin: 'unverified',
+        authError: configuredToken
+          ? 'Valid device authentication token is required for physical ESP32 telemetry.'
+          : 'ESP32_INGEST_TOKEN is not configured on backend; cannot verify origin=esp32.',
+      };
+    }
+    return { origin: 'esp32' };
+  }
+
+  // Omitted origin: verified 'esp32' if authenticated, otherwise 'unverified'
+  return { origin: hasValidToken ? 'esp32' : 'unverified' };
 }
 
 export type IncomingReadingPayload = z.infer<typeof incomingReadingSchema>;

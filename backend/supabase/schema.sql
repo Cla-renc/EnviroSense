@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS public.environmental_readings (
   humidity DOUBLE PRECISION NOT NULL CHECK (humidity >= 0 AND humidity <= 100),
   light_intensity_lux DOUBLE PRECISION NOT NULL CHECK (light_intensity_lux >= 0 AND light_intensity_lux <= 100000),
   protocol TEXT NOT NULL CHECK (protocol IN ('MQTT', 'HTTPS')),
-  telemetry_origin TEXT NOT NULL DEFAULT 'esp32' CHECK (telemetry_origin IN ('esp32', 'test')),
+  telemetry_origin TEXT NOT NULL DEFAULT 'unverified' CHECK (telemetry_origin IN ('esp32', 'test', 'unverified')),
   recorded_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

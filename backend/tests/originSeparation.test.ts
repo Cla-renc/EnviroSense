@@ -8,10 +8,12 @@ import {
 } from '../../src/services/telemetryService.js';
 import type { AppSettings } from '../../src/types/telemetry.js';
 import { MqttSubscriberService } from '../src/mqtt/mqttSubscriber.js';
+import { env } from '../src/config/env.js';
 import type {
   AnalyticsResult,
   HistoryQueryOptions,
   HistoryResult,
+  SaveReadingOptions,
   SaveReadingResult,
   TelemetryRepository,
 } from '../src/repositories/telemetryRepository.js';
@@ -56,14 +58,16 @@ class OriginAwareTestRepository implements TelemetryRepository {
 
   async saveReading(
     payload: IncomingReadingPayload,
-    protocol: CommunicationProtocol
+    protocol: CommunicationProtocol,
+    options?: SaveReadingOptions
   ): Promise<SaveReadingResult> {
     if (this.sampleIds.has(payload.sample_id)) {
       return { status: 'duplicate' };
     }
     this.sampleIds.add(payload.sample_id);
 
-    const origin = classifyTelemetryOrigin(payload);
+    const origin =
+      options?.origin ?? classifyTelemetryOrigin(payload, env.ESP32_INGEST_TOKEN).origin;
     const recordedAt = payload.timestamp ?? new Date().toISOString();
 
     const reading: StoredRecordWithOrigin = {
@@ -222,6 +226,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
   }
 
   beforeEach(() => {
+    env.ESP32_INGEST_TOKEN = 'test-esp32-secret-token';
     repo = new OriginAwareTestRepository();
     mqttService = new MqttSubscriberService(repo);
     router = createApiRouter({
@@ -233,6 +238,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
   });
 
   afterEach(() => {
+    env.ESP32_INGEST_TOKEN = '';
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
@@ -287,7 +293,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
     expect(status.lastTransmissionAt).toBe('');
   });
 
-  it('TEST 3: Live mode with genuine MQTT telemetry displays reading and marks device Online', async () => {
+  it('TEST 3: Live mode with genuine authenticated MQTT telemetry displays reading and marks device Online', async () => {
     await mqttService.handleIncomingMessage(
       'envirosense/clarence_01/indoor/room01/environment',
       JSON.stringify({
@@ -297,6 +303,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
         humidity: 51.0,
         light_intensity_lux: 290,
         origin: 'esp32',
+        device_token: 'test-esp32-secret-token',
       })
     );
 
@@ -308,7 +315,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
     expect(status.status).toBe('Online');
   });
 
-  it('TEST 4: Live mode with genuine HTTPS telemetry displays reading and marks device Online', async () => {
+  it('TEST 4: Live mode with genuine authenticated HTTPS telemetry displays reading and marks device Online', async () => {
     const postRes = await invokeRouter(router, 'POST', '/readings', {
       sample_id: 'ESP32_01_B0001_S000002',
       device_id: 'ESP32_01',
@@ -316,6 +323,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
       humidity: 49.5,
       light_intensity_lux: 450,
       origin: 'esp32',
+      device_token: 'test-esp32-secret-token',
     });
     expect(postRes.status).toBe(201);
 
@@ -357,6 +365,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
         humidity: 50.0,
         light_intensity_lux: 300,
         origin: 'esp32',
+        device_token: 'test-esp32-secret-token',
       })
     );
     await invokeRouter(router, 'POST', '/readings', {
@@ -366,6 +375,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
       humidity: 54.0,
       light_intensity_lux: 500,
       origin: 'esp32',
+      device_token: 'test-esp32-secret-token',
     });
 
     const history = await getReadingsHistory(LIVE_SETTINGS, { range: '24h' });
@@ -388,6 +398,7 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
       light_intensity_lux: 300,
       timestamp: oldTimestamp,
       origin: 'esp32',
+      device_token: 'test-esp32-secret-token',
     });
 
     // Fresh test transmission arrives now -> must NOT reset genuine offline timer
@@ -423,5 +434,33 @@ describe('Separate Test Data from Genuine ESP32 Telemetry (TESTS 1–10)', () =>
     const backToDemo = await getLatestTelemetry(DEMO_SETTINGS);
     expect(backToDemo.isMock).toBe(true);
     expect(backToDemo.latest).not.toBeNull();
+  });
+
+  it('TEST 11: Rejects unauthenticated origin=esp32 (401) and isolates unverified legacy-style records from Live mode', async () => {
+    const unauthClaim = await invokeRouter(router, 'POST', '/readings', {
+      sample_id: 'FAKE_ESP32_001',
+      device_id: 'ESP32_01',
+      temperature: 24.0,
+      humidity: 50.0,
+      light_intensity_lux: 300,
+      origin: 'esp32',
+    });
+    expect(unauthClaim.status).toBe(401);
+
+    // Non-TEST_ record without origin or token -> stored as 'unverified', excluded from Live mode
+    const legacyRes = await invokeRouter(router, 'POST', '/readings', {
+      sample_id: 'LEGACY_0001',
+      device_id: 'ESP32_01',
+      temperature: 24.0,
+      humidity: 50.0,
+      light_intensity_lux: 300,
+    });
+    expect(legacyRes.status).toBe(201);
+    expect(legacyRes.body.telemetryOrigin).toBe('unverified');
+
+    const latest = await getLatestTelemetry(LIVE_SETTINGS);
+    expect(latest.latest).toBeNull();
+    const status = await getDeviceStatus(LIVE_SETTINGS);
+    expect(status.status).toBe('Waiting for device data');
   });
 });
