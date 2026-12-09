@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <esp_event.h>
 #include <mqtt_client.h>
 #include "storage_buffer.h"
 
@@ -80,7 +81,7 @@ class MqttPublisher {
   volatile int pubackMsgId_;
   portMUX_TYPE mux_;
 
-  static void mqttEventHandler(void* handlerArgs, esp_mqtt_base_t base, int32_t eventId, void* eventData);
+  static void mqttEventHandler(void* handlerArgs, esp_event_base_t base, int32_t eventId, void* eventData);
   void handleMqttEvent(int32_t eventId, esp_mqtt_event_handle_t event);
 
   void ensureStarted();

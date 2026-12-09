@@ -69,7 +69,7 @@ class StorageBuffer {
 
   StorageBuffer();
 
-  bool begin();
+  bool begin(bool oneTimeFormat = false);
   bool appendRecord(const EnvironmentalRecord& record);
 
   /**

@@ -359,8 +359,8 @@ void setup() {
   Serial.println(F("EnviroSense - Phase 3: Sensors + Wi-Fi + LittleFS"));
   Serial.println(F("=================================================="));
 
-  // Initialize LittleFS offline buffer first (without auto-format)
-  storageBuffer.begin();
+  // Initialize LittleFS offline buffer first (never auto-format on mount fail)
+  storageBuffer.begin(false);
 
   // Initialize MQTT over TLS publisher (connects automatically after Wi-Fi + SNTP)
   mqttPublisher.begin(&storageBuffer);

@@ -24,7 +24,7 @@ size_t StorageBuffer::getPendingCount(DeliveryProtocol protocol) const {
   return (protocol == DeliveryProtocol::MQTT) ? stats_.pendingMqttRecords : stats_.pendingHttpsRecords;
 }
 
-bool StorageBuffer::begin() {
+bool StorageBuffer::begin(bool oneTimeFormat) {
   stats_.mounted = false;
   stats_.bufferFull = false;
   stats_.pendingRecords = 0;
@@ -36,7 +36,11 @@ bool StorageBuffer::begin() {
   stats_.mqttOffset = 0;
   stats_.httpsOffset = 0;
 
-  if (!LittleFS.begin(false)) {
+  if (oneTimeFormat) {
+    Serial.println(F("[STORAGE][WARN] One-time LittleFS format requested (formatOnFail=true)..."));
+  }
+
+  if (!LittleFS.begin(oneTimeFormat)) {
     Serial.println(F("[STORAGE][ERROR] LittleFS mount failed. Auto-format is disabled to protect buffered data."));
     return false;
   }

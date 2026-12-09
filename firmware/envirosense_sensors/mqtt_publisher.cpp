@@ -1,6 +1,9 @@
 #include "mqtt_publisher.h"
 
 #include <esp_idf_version.h>
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+#include <esp_crt_bundle.h>
+#endif
 #include <string.h>
 #include "certs.h"
 #include "secrets.h"
@@ -37,8 +40,8 @@ bool MqttPublisher::begin(StorageBuffer* storage) {
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
   cfg.broker.address.uri = MQTT_BROKER_URI;
-  cfg.broker.verification.certificate = MQTT_ROOT_CA_PEM;
-  cfg.broker.verification.skip_cert_common_name_check = false;  // Enforce hostname verification
+  cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;  // Full trusted Root CA bundle
+  cfg.broker.verification.skip_cert_common_name_check = false;        // Enforce hostname verification
   cfg.credentials.client_id = MQTT_CLIENT_ID;
   if (strlen(MQTT_USERNAME) > 0) {
     cfg.credentials.username = MQTT_USERNAME;
@@ -80,7 +83,7 @@ bool MqttPublisher::begin(StorageBuffer* storage) {
   return true;
 }
 
-void MqttPublisher::mqttEventHandler(void* handlerArgs, esp_mqtt_base_t /*base*/, int32_t eventId, void* eventData) {
+void MqttPublisher::mqttEventHandler(void* handlerArgs, esp_event_base_t /*base*/, int32_t eventId, void* eventData) {
   auto* self = static_cast<MqttPublisher*>(handlerArgs);
   if (self != nullptr && eventData != nullptr) {
     self->handleMqttEvent(eventId, static_cast<esp_mqtt_event_handle_t>(eventData));
