@@ -43,7 +43,7 @@
 constexpr const char* DEVICE_ID = "ESP32_01";
 
 constexpr uint8_t DHT_PIN = 4;
-constexpr uint8_t DHT_TYPE = DHT22;  // Must be DHT22 (not DHT11)
+constexpr uint8_t DHT_TYPE = DHT11;  // Updated for blue DHT11 sensor module
 
 constexpr uint8_t I2C_SDA_PIN = 21;
 constexpr uint8_t I2C_SCL_PIN = 22;
