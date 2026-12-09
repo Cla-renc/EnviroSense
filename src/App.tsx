@@ -236,6 +236,7 @@ export function App() {
                   <LiveMonitoringPage
                     telemetry={telemetry}
                     refreshIntervalSec={settings.refreshIntervalSec}
+                    thresholds={settings.thresholds}
                   />
                 )}
 

@@ -1,11 +1,12 @@
 import { CheckCircle2, Clock, Droplets, Radio, Sun, Thermometer, XCircle } from 'lucide-react';
 import { EmptyState } from '../components/common/StateFeedback';
-import type { LatestTelemetryResponse } from '../types/telemetry';
+import type { AlertThresholds, LatestTelemetryResponse } from '../types/telemetry';
 import { formatDateTime, formatRelativeTime } from '../utils/formatters';
 
 interface LiveMonitoringPageProps {
   telemetry: LatestTelemetryResponse;
   refreshIntervalSec: number;
+  thresholds: AlertThresholds;
 }
 
 function StatusBadge({ status }: { status: 'Available' | 'Unavailable' | 'Warning' }) {
@@ -32,7 +33,11 @@ function StatusBadge({ status }: { status: 'Available' | 'Unavailable' | 'Warnin
   );
 }
 
-export function LiveMonitoringPage({ telemetry, refreshIntervalSec }: LiveMonitoringPageProps) {
+export function LiveMonitoringPage({
+  telemetry,
+  refreshIntervalSec,
+  thresholds,
+}: LiveMonitoringPageProps) {
   const { latest, sensors } = telemetry;
 
   if (!latest) {
@@ -45,6 +50,20 @@ export function LiveMonitoringPage({ telemetry, refreshIntervalSec }: LiveMonito
       </div>
     );
   }
+
+  const dhtStatus =
+    sensors.dht.status === 'Unavailable'
+      ? 'Unavailable'
+      : latest.temperature > thresholds.temperatureMax || latest.humidity > thresholds.humidityMax
+        ? 'Warning'
+        : 'Available';
+
+  const bh1750Status =
+    sensors.bh1750.status === 'Unavailable'
+      ? 'Unavailable'
+      : latest.lightIntensity < thresholds.lightMin
+        ? 'Warning'
+        : 'Available';
 
   return (
     <div className="space-y-6">
@@ -77,7 +96,7 @@ export function LiveMonitoringPage({ telemetry, refreshIntervalSec }: LiveMonito
               <h2 className="mt-0.5 text-lg font-bold text-slate-900">{sensors.dht.name}</h2>
               <p className="text-xs text-slate-500">Model: {sensors.dht.model} • Single-wire GPIO</p>
             </div>
-            <StatusBadge status={sensors.dht.status} />
+            <StatusBadge status={dhtStatus} />
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -126,7 +145,7 @@ export function LiveMonitoringPage({ telemetry, refreshIntervalSec }: LiveMonito
               <h2 className="mt-0.5 text-lg font-bold text-slate-900">{sensors.bh1750.name}</h2>
               <p className="text-xs text-slate-500">Model: {sensors.bh1750.model} • I2C Bus (0x23)</p>
             </div>
-            <StatusBadge status={sensors.bh1750.status} />
+            <StatusBadge status={bh1750Status} />
           </div>
 
           <div className="mt-5 rounded-xl bg-slate-50 p-5 ring-1 ring-slate-200/70">
